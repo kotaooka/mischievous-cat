@@ -10,7 +10,7 @@
 
 ## 作業の前に
 - `development.md` を読む（ファイル構成・単位・実装のメモ・公開の手順がある）。版ごとの変更の経緯は `CHANGELOG.md` にあり、必要なときだけ読む。
-- 画面・README の色・字体・文言・配置は kotaooka/kotaooka.github.io の `DESIGN.md` に従う。
+- 画面・README の色・字体・文言・配置は kotaooka/qc-workbench の `DESIGN.md` に従う。
 
 ## push する前に（CI は無いので手元で実行する。すべて通るまで push しない）
 ```
