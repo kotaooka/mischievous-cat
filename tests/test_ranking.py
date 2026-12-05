@@ -1,12 +1,7 @@
-# ランキングへの送信：ゲームが Firestore に POST する中身が、firestore.rules の create の条件をすべて満たすかを確かめる
-# - firestore.rules の valid() を Python で書き直し（キー・型・値の範囲・名前・v・署名・デイリーのコレクション名）
-# - 本物の流れ（面をクリア → 見つかる／エンディング → gameOver → postAndRefresh → sendScore）で記録を作り、送った本文を調べる
-# - 送らないはずの場面（名前なし・テスト・被害額 0・自己ベストでない）で送っていないことも確かめる
-# ルールではじかれる値（ランキングから黙って消える）と、ルールは通すがゲームでは出せない値を報告する
 import json, hashlib, re, datetime
 import harness
 
-SIG_KEY = 'mc-k7f3a9c2'   # firestore.rules の署名の鍵（index.html の SIG_KEY と同じはず）
+SIG_KEY = 'mc-k7f3a9c2'
 KEYS = ['name', 'y', 's', 'st', 'c', 'uid', 'sk', 'k', 'v', 'h']
 CATS = ['kuro', 'cha', 'saba', 'maine', 'mike', 'siam']
 INT64 = (-2 ** 63, 2 ** 63 - 1)
@@ -16,9 +11,7 @@ def cap_y(s):
     return 100000 * s * s + 500000 * s
 
 
-# ---------- Firestore REST の値をほどく ----------
 def decode(v):
-    # 返り値：(型, 値)。型は rules の is int / is string に合わせる
     if 'stringValue' in v:
         return 'string', v['stringValue']
     if 'integerValue' in v:
@@ -33,7 +26,6 @@ def decode(v):
 
 
 def rules_size(s):
-    # rules の string.size() はコードポイントの数。正しくない UTF-16（片割れのサロゲート）は Firestore が受け付けない
     try:
         s.encode('utf-8')
     except UnicodeEncodeError:
@@ -98,7 +90,6 @@ def plain(fields):
     return {k: decode(v)[1] for k, v in fields.items()}
 
 
-# ---------- ゲームを進める道具（ゲームの中で動かす）----------
 HELPERS = r"""
 window.__clr = function() {
   // その面のもの（小物以外）を全部落として、お題を全部こなす（飼い主は留守のまま）。落とし方は本物（updItems → breakItem）
@@ -146,7 +137,6 @@ def writes(g, since=0):
 
 
 def wait_res(g, sec=4.0):
-    # sendScore が終わる（run.res が入る）まで待つ
     for _ in range(int(sec / 0.1)):
         if g.T('!!(run && run.res)'):
             return True
@@ -155,13 +145,12 @@ def wait_res(g, sec=4.0):
 
 
 def jst_dates(g):
-    # その時点のページの時計での日本時間の日付
     ms = g.T('Date.now()')
     return (datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc) + datetime.timedelta(hours=9)).strftime('%Y-%m-%d')
 
 
 def new_game(b, name='', extra=None):
-    st = {'nekoScoreV': '2'}   # 4.44.0 の「自己ベストを一度だけ消す」を済ませておく（でないと仕込んだ自己ベストが消える）
+    st = {'nekoScoreV': '2'}
     if name:
         st['nekoName'] = name
     st.update(extra or {})
@@ -176,7 +165,6 @@ def run(b):
     max_ratio = [0.0, '']
 
     def check_writes(g, ws, what, expect=None, day=None, real=True):
-        # 送った記録が全部ルールを通るか。expect：期待する値（s, k など）
         for coll, f, u, docid in ws:
             errs = rules_errors(coll, f)
             r.check(not errs, f'{what}: {coll} への記録がルールではじかれる → {errs}  {plain(f)}')
@@ -186,7 +174,7 @@ def run(b):
                 r.check(coll in ('daily-' + day[0], 'daily-' + day[1]), f'{what}: デイリーのコレクション {coll} が日本時間の日付 {day} と違う')
             for k, v in (expect or {}).items():
                 r.check(p.get(k) == v, f'{what}: {k}={p.get(k)!r}（期待 {v!r}）')
-            if real and 's' in p and 'y' in p and p['s'] >= 1:   # 上限の余裕は、ゲームで作った記録だけで測る
+            if real and 's' in p and 'y' in p and p['s'] >= 1:
                 ratio = p['y'] / cap_y(p['s'])
                 if ratio > max_ratio[0]:
                     max_ratio[0], max_ratio[1] = ratio, f"{what} s={p['s']} y={p['y']}"
@@ -197,7 +185,6 @@ def run(b):
         d = jst_dates(g)
         return d
 
-    # ===== 1. 1 日目で見つかる → この面からやりなおす → また見つかる =====
     g = new_game(b, 'ねこ太郎')
     g.T("(()=>{ newRun(); state='play'; ov.hidden=true; })()")
     g.T('__clr()'); g.T('__adv(20)')
@@ -208,7 +195,6 @@ def run(b):
     d0 = today(g)
     colls = check_writes(g, ws, '1日目で見つかった', {'s': 2, 'k': 0, 'name': 'ねこ太郎', 'c': g.T('CATS[selCat].id')}, (d0, d0))
     r.check(colls == sorted(['scores', 'daily-' + d0]), f'1日目：総合と今日の両方に送る（{colls}）')
-    # この面からやりなおす（続けた回数 k が 1 になる）→ 2〜3 面クリア → 4 面で見つかる
     n0 = len(g.sent)
     r.check(g.page.locator('#bRetry').count() == 1, '1日目：「この面からやりなおす」がある')
     if g.page.locator('#bRetry').count():
@@ -222,7 +208,6 @@ def run(b):
     r.check(not g.errors, '1日目：エラー ' + str(g.errors[:3]))
     g.close()
 
-    # ===== 2. 3 日目のエンディングまで（名前は 10 文字ちょうど）→ ここでおわって結果 =====
     g = new_game(b, 'abcdefghij')
     g.T("(()=>{ newRun(); state='play'; ov.hidden=true; })()")
     for _ in range(12):
@@ -240,7 +225,6 @@ def run(b):
     r.check(not g.errors, 'エンディング：エラー ' + str(g.errors[:3]))
     g.close()
 
-    # ===== 3. 7 日目まで（絵文字の名前・きせかえで多めに稼ぐ・5 日目で見つかって朝から続ける）=====
     g = new_game(b, '😺ネコ🐾', {'nekoEnded': '1'})
     g.T("(()=>{ newRun(); selAcc='hat'; state='play'; ov.hidden=true; })()")
     for _ in range(12):
@@ -272,7 +256,6 @@ def run(b):
     r.check(not g.errors, '7日目まで：エラー ' + str(g.errors[:3]))
     g.close()
 
-    # ===== 4. 被害額の端（本物の sendScore に、ありうる値・ありえない値を入れる）=====
     g = new_game(b, 'edge')
     reset = "(()=>{ for (const k of Object.keys(localStorage)) if (k.startsWith('nekoDailyBest') || k === 'nekoWorldBest') localStorage.removeItem(k); })()"
 
@@ -300,7 +283,6 @@ def run(b):
     check_writes(g, ws, '端数と腕前>被害額', {'y': 1235, 'sk': 1235}, real=False)
     ws, res = send_with("run.stage=5; run.yen=50000; run.conts=5000", 'k>999')
     check_writes(g, ws, '続けた回数 5000', {'k': 999}, real=False)
-    # 端末の ID が短い・長い（古い版の値など）
     g.T("myUid = 'abc'")
     ws, res = send_with("run.stage=2; run.yen=5000", 'uid short')
     for coll, f, *_ in ws:
@@ -309,7 +291,6 @@ def run(b):
             break
     g.close()
 
-    # ===== 5. 送らないはずの場面 =====
     def no_write(name, js, label, storage=None, expect=0, page_js=None):
         g = new_game(b, name, storage)
         if page_js:
@@ -334,7 +315,6 @@ def run(b):
     no_write('tester', "__clr(); __adv(20); __some(2)", '自己ベストでない（総合も今日も上）', {'nekoWorldBest': big, 'nekoDailyBest-' + d: big})
     ws = no_write('tester', "__clr(); __adv(20); __some(2)", '総合だけ自己ベストでない → 今日だけ送る', {'nekoWorldBest': big}, expect=1)
     r.check([c for c, *_ in ws] == ['daily-' + d], f'今日だけ送る先 {[c for c, *_ in ws]}')
-    # 一覧（runQuery）に自分のもっと良い記録があるとき：端末に覚えていなくても送らない
     def own_list(g):
         uid = g.T('myUid')
         doc = [{'document': {'name': 'x', 'fields': {'name': {'stringValue': 'tester'}, 'y': {'integerValue': str(cap_y(28))}, 's': {'integerValue': '28'},
@@ -343,7 +323,6 @@ def run(b):
         g.page.route('**/*:runQuery*', lambda rt: rt.fulfill(status=200, content_type='application/json', body=json.dumps(doc)))
     no_write('tester', "__clr(); __adv(20); __some(2)", '一覧に自分のもっと良い記録がある（端末の記録は消えた）', page_js=own_list)
 
-    # ===== 6. 結果画面で名前を登録して送る（本物の入力欄から）=====
     for typed, want in [('  ねこ<b>た  ', 'ねこbた'), ('Ｎｅｋｏ🐈‍⬛', 'Ｎｅｋｏ🐈‍⬛'), ('あいうえおかきくけ😺', 'あいうえおかきくけ'), ('x', 'x')]:
         g = new_game(b, '')
         g.T("(()=>{ newRun(); state='play'; ov.hidden=true; })()")
@@ -362,15 +341,12 @@ def run(b):
         n = len(g.sent)
         g.page.fill('#nmIn', ''); g.page.click('#nmIn'); g.page.keyboard.insert_text(bad); g.page.click('#nmGo'); g.wait(0.5)
         r.check(len(writes(g, n)) == 0 and g.page.inner_text('#nmErr') != '', f'名前 {bad!r}：送らずにエラーを出す')
-    # cleanName だけを直接：10 単位目でサロゲートを切る（入力欄の maxlength は切らないので、ふつうは起きない）
     cut = g.T("JSON.stringify(cleanName(' あいうえおかきくけ😺'))")
     if '\\ud83d' in cut:
         info.append(f'cleanName は UTF-16 の 10 単位で切るので、絵文字の片割れが残ることがある（{cut}）。入力欄は maxlength=10 で片割れを作らないため、いまの画面からは起きない')
     g.close()
 
-    # ===== 7. 日付の境目：日本時間 0:00 の直前に始めて、またいでから送る → 始めた日のデイリーに載る =====
     g = new_game(b, 'midnight')
-    # 次の日本時間 0:00 の 1.2 秒前に時計を合わせる
     g.T("(()=>{ const D = Date.now, n = D(), j = n + 9 * 3600e3, next = (Math.floor(j / 864e5) + 1) * 864e5 - 9 * 3600e3; const k = next - 1200 - n; Date.now = () => D() + k; })()")
     d_before = jst_dates(g)
     g.T("(()=>{ newRun(); state='play'; ov.hidden=true; })()")
@@ -380,13 +356,11 @@ def run(b):
     n = len(g.sent)
     g.T('__caught()'); wait_res(g, 3)
     ws = writes(g, n)
-    # 4.51.7 から：その回を始めた日の「今日のランキング」に載る（0時をまたいでも翌日に載らない）
     r.check(d_before != d_after, f'0:00 をまたいだ：時計が実際に日をまたいでいる {d_before} → {d_after}')
     r.check(any(c.startswith('daily-') for c, *_ in ws), '0:00 をまたいだ：今日のランキングに送っている')
     check_writes(g, ws, '0:00 をまたいだ', None, (d_before, d_before))
     g.close()
 
-    # ===== 7b. ルールの書き直し自体の確認：わざと壊した記録をはじくこと =====
     I = lambda v: {'integerValue': str(v)}
     S = lambda v: {'stringValue': v}
 
@@ -405,7 +379,6 @@ def run(b):
     for coll, f in bad:
         r.check(bool(rules_errors(coll, f)), f'検査役：壊した記録をはじく {coll} {plain(f)!r}')
 
-    # ===== 8. ルールは通すが、ゲームでは出せない値（ルールの読み取りからの報告）=====
     info += [
         f'ルールの被害額の上限は 100000·s²+500000·s。全部の面で全部まとめて落とし、きせかえも使った走りでも上限の {max_ratio[0] * 100:.0f}%（{max_ratio[1]}）。上限は約 {1 / max(max_ratio[0], 1e-9):.1f} 倍の余裕',
         'ルールは sk ≤ y だけを見る：sk = y（被害額が全部腕前）や、st = 3·s でも被害額が ¥1 のような組み合わせも通る（ゲームでは出ない）',

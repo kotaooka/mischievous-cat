@@ -1,20 +1,14 @@
-# 失敗・続きの流れのテスト：見つかった／時間切れ／お守りで復活／エンディングのあと／やめて再開／ポーズのやりなおす
-# 28 面のボット（見つからないようにしてある）では通らない道を、本物のボタンを押して確かめる
 import json
 import harness
 
-# ---------- ゲームを進める道具（test_saves からも使う。古い版でも同じ名前の関数がある） ----------
 
-# 面のメインのものを全部「床に落ちて割れた」ことにして、本物の checkClear でクリアさせる
 CLEAR_JS = '''(() => {
   if (state !== 'play') return 'not-play:' + state;
   introT = 0; sus = 0;
   for (const it of mains().slice()) { const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); breakItem(it, PL.floor); }
   checkClear(); return state; })()'''
 
-# 条件が満たされるまで update を回す（最大 lim フレーム）
 def advance(g, cond, sec=60, dt=1 / 60):
-    # update の中で例外が出たら（本物のループなら console.error になる）、g.errors に入れて止める
     lim = int(sec / dt)
     res = g.T(f'(() => {{ let n = 0; try {{ while (n < {lim} && !({cond})) {{ update({dt}); n++; }} }} catch (e) {{ return {{ state, level, n, ok: false, err: String(e && e.stack || e).split(String.fromCharCode(10)).slice(0, 3).join(String.fromCharCode(32, 47, 32)) }}; }} return {{ state, level, n, ok: !!({cond}) }}; }})()')
     if res.get('err'):
@@ -22,7 +16,6 @@ def advance(g, cond, sec=60, dt=1 / 60):
     return res
 
 
-# 今の面をクリアして、次の面の始まり（またはエンディングの締めの画面）まで進める
 def clear_stage(g):
     L = g.T('level')
     st = g.T(CLEAR_JS)
@@ -31,7 +24,6 @@ def clear_stage(g):
     return advance(g, f"(state === 'play' && level === {L + 1}) || state === 'endmenu' || state === 'over'", sec=200)
 
 
-# 面 L の始まりまで進める（途中で止まったら False）
 def play_to(g, L):
     while g.T('level') < L:
         r = clear_stage(g)
@@ -40,7 +32,6 @@ def play_to(g, L):
     return g.T('state') == 'play' and g.T('level') == L
 
 
-# 見つかる（timeup=True は時間切れ）。結果画面（over）か、お守りでの復活（play）まで進める
 def get_caught(g, timeup=False):
     g.T(f'caught({"true" if timeup else ""})')
     return advance(g, "state === 'over' || state === 'play'", sec=10)
@@ -69,7 +60,6 @@ def text(g, sel):
 
 
 def click(g, sel, r=None, what=''):
-    # 本物のボタンを押す（見えない・ないときは失敗として記録し、先へ進む）
     try:
         g.page.click(sel, timeout=3000)
         return True
@@ -80,7 +70,6 @@ def click(g, sel, r=None, what=''):
 
 
 def new_run(g):
-    # 新しい回を始める（タイトルの「あそぶ」と同じ startGame）
     g.T('startGame()')
     return g.T('state') == 'play' and g.T('level') == 1
 
@@ -89,10 +78,8 @@ def errs(r, g, what):
     r.check(not g.errors, f'{what}: エラーなし ' + str(g.errors[:3]))
 
 
-# ---------- それぞれの流れ ----------
 
 def t_continue_day(b, r):
-    # 2 日目の途中で見つかる → 「2日目の朝からつづける」で、朝の状態に戻る
     g = harness.Game(b)
     new_run(g)
     r.check(play_to(g, 5), '朝から：2日目の朝（5面）まで進める')
@@ -128,7 +115,6 @@ def t_continue_day(b, r):
     r.check(not a['newCards'], f"朝から：NEW カードは空から {a['newCards']}")
     r.check(a['save'] and a['save']['level'] == 5 and not a['save']['cont'] and a['save']['yen'] == morning['yen'],
             f"朝から：再開後のセーブ（5面・ふつう・朝の被害額） {a['save']}")
-    # 同じ日をもう一度進めて、また見つかる → 2 回目のつづき
     r.check(play_to(g, 6), '朝から：もう一度 6面へ')
     pre2 = snap(g)
     r.check(pre2['yen'] >= morning['yen'], '朝から：被害額はまた増える')
@@ -141,7 +127,6 @@ def t_continue_day(b, r):
     a2 = snap(g)
     r.check(a2['conts'] == pre['conts'] + 2 and a2['level'] == 5 and a2['yen'] == morning['yen'],
             f"朝から：2回目のつづき（回数 +2、5面、朝の被害額） {a2['conts']} {a2['level']} {a2['yen']}")
-    # 結果画面の時点で、通算の被害額が二重に数えられていないか（4.51.5 で直した：つづけた回は、前に数えた所から増えた分だけ足す）
     ly1, ly2 = over['life'].get('yen') or 0, over2['life'].get('yen') or 0
     r.check(ly2 <= ly1 + max(0, pre2['yen'] - pre['yen']) + 1, f'通算の被害額が二重に数えられていない {ly1} → {ly2}（その回 {pre["yen"]} → {pre2["yen"]}）')
     errs(r, g, '朝から')
@@ -150,12 +135,11 @@ def t_continue_day(b, r):
 
 
 def t_retry_day1(b, r):
-    # 1 日目の 2 面目で見つかる → 「その面からやりなおす」で面の始まりに戻る
     g = harness.Game(b)
     new_run(g)
     r.check(play_to(g, 2), 'やりなおし：2面へ')
     start = snap(g)
-    g.T(CLEAR_JS.replace("checkClear(); return state;", "return state;"))   # 割るだけ（クリアはしない）
+    g.T(CLEAR_JS.replace("checkClear(); return state;", "return state;"))
     mid = snap(g)
     r.check(mid['yen'] > start['yen'], 'やりなおし：面の途中で被害額が増えた')
     res = get_caught(g)
@@ -178,7 +162,6 @@ def t_retry_day1(b, r):
 
 
 def t_timeup(b, r):
-    # 時間切れ（本物の制限時間が 0 になる）も、見つかったのと同じく朝から続けられる。お守りがあっても時間切れでは復活しない
     g = harness.Game(b)
     new_run(g)
     r.check(play_to(g, 5), '時間切れ：5面へ')
@@ -197,14 +180,12 @@ def t_timeup(b, r):
     r.check(a['level'] == 5 and a['yen'] == morning['yen'], f"時間切れ：朝から {a['level']} {a['yen']}/{morning['yen']}")
     r.check(not a['timeup'], '時間切れ：つづけたら run.timeup は消える')
     r.check(a['conts'] == s['conts'] + 1, '時間切れ：続けた回数 +1')
-    # 時間は面の始まりの値に戻っている（0 のままではない）
     r.check(g.T('timeLeft') > 10, f"時間切れ：制限時間が戻る {g.T('timeLeft')}")
     errs(r, g, '時間切れ')
     g.close()
 
 
 def t_charm(b, r):
-    # お守り：見つかっても演出のあとで遊びに戻る（怪しまれ度 25、追いかけっこはまた使える）
     g = harness.Game(b)
     new_run(g)
     r.check(play_to(g, 6), 'お守り：6面へ')
@@ -229,7 +210,6 @@ def t_charm(b, r):
     r.check(play_to(g, 7), 'お守り：そのまま 7面へ進める')
     s2 = snap(g)
     r.check(s2['save'] and s2['save']['level'] == 7 and s2['yen'] >= before['yen'], f"お守り：セーブは 7面 {s2['save']}")
-    # 2 回目はお守りがないので、結果画面
     res2 = get_caught(g)
     r.check(res2['state'] == 'over', f'お守り：使ったあとはふつうに結果画面 {res2}')
     r.check((g.T('LIFE.revive') or 0) >= 1, 'お守り：通算の復活に数える')
@@ -248,7 +228,6 @@ def to_ending(g, r, tag):
 
 def t_ending(b, r):
     g = harness.Game(b)
-    # (1) 「4日目へつづける」
     to_ending(g, r, 'エンディング1')
     y = g.T('run.yen')
     bt = text(g, '#enCont')
@@ -263,7 +242,6 @@ def t_ending(b, r):
     r.check(a['ended'] and a['ck'] == 13, f"エンディング1：エンディング済み・朝の記録 13 {a['ended']} {a['ck']}")
     r.check(a['save'] and a['save']['level'] == 13 and a['save']['yen'] == y, f"エンディング1：セーブ 13面 {a['save']}")
     r.check(play_to(g, 14), 'エンディング1：14面へ進める')
-    # 4 日目で見つかる → 4 日目の朝から
     get_caught(g)
     bt = text(g, '#bCont')
     r.check(bt is not None and '4日目の朝から' in bt, f'エンディング1：4日目の朝からつづける {bt!r}')
@@ -274,7 +252,6 @@ def t_ending(b, r):
     r.check(a['level'] == 13 and a['yen'] == y, f"エンディング1：13面・朝の被害額 {a['level']} {a['yen']}/{y}")
     errs(r, g, 'エンディング1')
 
-    # (2) 「ここでおわって結果をみる」→ 結果画面の「4日目からつづける」
     life0 = g.T('LIFE.endings || 0')
     to_ending(g, r, 'エンディング2')
     y = g.T('run.yen')
@@ -298,7 +275,6 @@ def t_ending(b, r):
     r.check(a['conts'] == conts, 'エンディング2：続けた回数は増えない')
     r.check(a['save'] and a['save']['level'] == 13, f"エンディング2：セーブ 13面 {a['save']}")
     r.check(play_to(g, 14), 'エンディング2：14面へ進める')
-    # 4 日目で見つかって終えた結果画面は「本日の被害額」（完走版ではない）
     get_caught(g)
     rt = text(g, '.res-yen')
     r.check(rt is not None and '本日の被害額' in rt, f'エンディング2：4日目で見つかった結果は「本日の被害額」 {rt!r}')
@@ -307,7 +283,6 @@ def t_ending(b, r):
 
 
 def t_quit_resume(b, r, veteran):
-    # 途中でやめて開き直す → タイトルの「つづきから」で同じ所から
     tag = '再開（2回目以降の人）' if veteran else '再開（はじめての人）'
     st = {'nekoLife': json.dumps({'plays': 1, 'yen': 1000}), 'nekoBestYen': '1000'} if veteran else {}
     g = harness.Game(b, storage=st)
@@ -338,7 +313,6 @@ def t_quit_resume(b, r, veteran):
         r.check(c['yen'] >= prev['yen'] and c['stars'] >= prev['stars'] and c['album'] == prev['album'] + 1 and set(c['cards']) >= set(prev['cards']),
                 f"{tag}：{L}面で合計が減らない yen {prev['yen']}→{c['yen']} album {prev['album']}→{c['album']}")
         prev = c
-    # 再開したあと見つかっても、朝（5面）から続けられる
     get_caught(g)
     r.check(text(g, '#bCont') is not None, f'{tag}：再開後に見つかっても朝からつづけられる')
     errs(r, g, tag)
@@ -348,7 +322,6 @@ def t_quit_resume(b, r, veteran):
 def t_pause(b, r):
     g = harness.Game(b)
     new_run(g)
-    # セーブがない（1面）ときは 1 回で始めから
     click(g, '#bPause', r, 'click')
     r.check(g.T('state') == 'pause', 'ポーズ：ポーズになる')
     click(g, '#pRetry', r, 'click')
@@ -357,7 +330,6 @@ def t_pause(b, r):
     r.check(play_to(g, 3), 'ポーズ：3面へ')
     y = g.T('run.yen')
     r.check(g.T('!!loadSave()'), 'ポーズ：セーブあり')
-    # 2 回押しの判定は「前に押してから 2 秒」。ページを開いてすぐ（performance.now() < 2 秒）は別に調べる（t_title_quick）
     g.page.wait_for_function('() => performance.now() > 2500')
     click(g, '#bPause', r, 'click')
     r.check(g.T('state') == 'pause', 'ポーズ：ポーズになる（セーブあり）')
@@ -371,7 +343,6 @@ def t_pause(b, r):
     g.wait(0.1)
     r.check(g.T('state') == 'play' and g.T('level') == 1 and g.T('run.yen') == 0, 'ポーズ：2回目で 1日目から')
     r.check(not g.T('!!loadSave()'), 'ポーズ：2回目でセーブが消える')
-    # つづける：3・2・1 のあとで遊びに戻る
     click(g, '#bPause', r, 'click')
     click(g, '#pResume', r, 'click')
     g.wait(3.5)
@@ -381,7 +352,6 @@ def t_pause(b, r):
 
 
 def t_title_quick(b, r):
-    # 開いてすぐ（2 秒以内）にトップの「あそぶ」を押しても、つづきは 1 回では消えない（2 回押しが必要）はず
     g = harness.Game(b, storage={'nekoLife': json.dumps({'plays': 1}), 'nekoBestYen': '1000'})
     new_run(g)
     play_to(g, 3)

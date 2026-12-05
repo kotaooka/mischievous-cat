@@ -1,7 +1,3 @@
-# 保存データの引き継ぎテスト：前の版で遊んだ人の localStorage を、いまの版で開いても壊れないか
-# 前の版の index.html を git から取り出し、別の場所・別のポートで開いて本当に遊び（セーブ・カード・記録を作る）、
-# その localStorage をまるごと、いまの版に持ってくる。壊れた値（JSON でないもの）でも落ちないかも調べる
-# git の履歴が浅い（shallow）ときは、NEKO_GIT_DIR に全部の履歴がある git の場所を渡す（例：git clone --bare で作ったもの）
 import os, json, shutil, subprocess, threading, functools, http.server, socketserver, tempfile
 import harness
 from test_flows import advance, play_to, clear_stage, get_caught, to_ending, click, text, new_run, CLEAR_JS
@@ -26,11 +22,10 @@ def find_rev(ver):
 
 
 def build_old(ver, html):
-    # 前の版を別の場所に作る（harness.build と同じく、最後に __T を足し、サービスワーカーは空にする）
     d = os.path.join(OLD_ROOT, ver)
     if os.path.isdir(d):
         shutil.rmtree(d)
-    shutil.copytree(harness.SITE, d)   # 絵・音などはいまの版のものを使う（ページは前の版）
+    shutil.copytree(harness.SITE, d)
     i = html.rfind('})();')
     open(os.path.join(d, 'index.html'), 'w', encoding='utf-8').write(html[:i] + 'window.__T = s => eval(s);\n' + html[i:])
     open(os.path.join(d, 'sw.js'), 'w', encoding='utf-8').write('// テストでは使わない\n')
@@ -38,7 +33,6 @@ def build_old(ver, html):
 
 
 def serve_dir(d):
-    # 版ごとに別のポート（＝別のオリジン。localStorage も別になる）
     if d in _servers:
         return _servers[d].server_address[1]
     class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -51,7 +45,6 @@ def serve_dir(d):
 
 
 class OldGame(harness.Game):
-    # 前の版を開く Game（URL だけが違う）
     def __init__(self, browser, port, **kw):
         self.port = port
         super().__init__(browser, **kw)
@@ -73,7 +66,6 @@ PREFS_JS = '''(() => {
 
 
 def play_old(b, ver, port, r):
-    # 前の版で本当に遊ぶ：エンディング → 4日目 → 見つかる（A）→ 好みを設定 → 1日目から → 2日目で見つかる（B）
     g = OldGame(b, port)
     errs0 = []
     r.check(g.T('APP_VER') == ver, f"{ver}：前の版が開けた {g.T('APP_VER')}")
@@ -110,7 +102,6 @@ CUR_JS = '''(() => ({ cards: [...cardsGot], titles: [...unlocked], cats: [...cat
 
 
 def check_new(b, r, ver, st, prefs, tag, exp_level):
-    # いまの版で、前の版の localStorage をそのまま開く
     g = harness.Game(b, storage=st)
     r.check(not g.errors, f'{ver}{tag}：開いてエラーなし ' + str(g.errors[:3]))
     c = g.T(CUR_JS)
@@ -121,7 +112,7 @@ def check_new(b, r, ver, st, prefs, tag, exp_level):
     r.check(set(c['cats']) >= set(old_cats), f'{ver}{tag}：ネコが残る {old_cats} → {c["cats"]}')
     r.check(set(c['endings']) >= set(jl(st, 'nekoEndings', [])), f'{ver}{tag}：見たエンディング')
     r.check(c['bestYen'] == float(st.get('nekoBestYen') or 0), f"{ver}{tag}：自己ベスト {c['bestYen']} / {st.get('nekoBestYen')}")
-    if st.get('nekoScoreV') == '2':   # 4.44.0 より前の端末のランキングは、点の付け方が違うので一度だけ消す（仕様）
+    if st.get('nekoScoreV') == '2':
         r.check(c['rank'] == len(jl(st, 'nekoRank', [])), f"{ver}{tag}：端末のランキング {c['rank']}")
     old_life = jl(st, 'nekoLife', {})
     low = [k for k, v in old_life.items() if isinstance(v, (int, float)) and (c['life'].get(k) or 0) < v]
@@ -135,7 +126,6 @@ def check_new(b, r, ver, st, prefs, tag, exp_level):
         r.check(c['cat'] == prefs['cat'], f"{ver}{tag}：ネコを覚えている {c['cat']} / {prefs['cat']}")
         r.check(c['bgm'] == 33 and c['vib'] is False and c['swap'] is True, f"{ver}{tag}：設定 bgm={c['bgm']} vib={c['vib']} swap={c['swap']}")
         r.check(c['name'] == 'テストネコ', f"{ver}{tag}：名前 {c['name']!r}")
-    # つづきから
     sv = jl(st, 'nekoSave', None)
     bt = text(g, '#resBtn')
     r.check(bt is not None and 'つづきから' in bt and '朝から' in bt, f'{ver}{tag}：「つづきから（朝から）」 {bt!r}')
@@ -150,7 +140,6 @@ def check_new(b, r, ver, st, prefs, tag, exp_level):
     r.check(s['yen'] == sv['pk']['run']['yen'] and s['stars'] == sv['pk']['run']['stars'], f"{ver}{tag}：被害額・★ {s['yen']}/{sv['pk']['run']['yen']}")
     r.check(s['conts'] == conts0 + 1 and s['lc'] == lconts0 + 1, f"{ver}{tag}：続けた回数 +1 {conts0}→{s['conts']} 通算 {lconts0}→{s['lc']}")
     r.check(s['album'] == len(sv['pk'].get('album') or []), f"{ver}{tag}：写真 {s['album']}")
-    # 数秒ふつうに遊ぶ（見つかってもよい。エラーが出ないこと）
     st2 = g.step(3)
     r.check(not g.errors, f'{ver}{tag}：再開して 3 秒遊んでもエラーなし ' + str(g.errors[:3]))
     if st2 == 'play':
@@ -187,12 +176,9 @@ def t_versions(b, r):
 
 
 def t_corrupt(b, r):
-    # JSON として読めない値
     bad = {k: '{bad' for k in ('nekoCards', 'nekoLife', 'nekoSave', 'nekoTitles', 'nekoCats', 'nekoRank', 'nekoEndings', 'nekoCardPics', 'nekoLearned', 'nekoFail', 'nekoClr', 'nekoLastErr')}
     play_corrupt(b, r, bad, '壊れた値（JSON でない）')
-    # 数のはずの所に数でない値（ネコの番号・きせかえ・自己ベスト・音量）
     play_corrupt(b, r, {'nekoBestYen': 'abc', 'nekoCat': 'xyz', 'nekoAcc': 'nosuch'}, '数でない値')
-    # 音量が数でない：BGM・効果音それぞれ。音が鳴らせて、エラーが出ないこと
     for k in ('nekoBgmVol', 'nekoSeVol'):
         g = harness.Game(b, storage={k: 'loud'})
         click(g, '#goBtn', r, k)
@@ -200,9 +186,7 @@ def t_corrupt(b, r):
         r.check(g.T('!!ac'), f'{k}=loud：音が使える（AudioContext ができる）')
         r.check(not g.errors, f'{k}=loud：エラーなし ' + str(g.errors[:2]))
         g.close()
-    # JSON としては読めるが、形が違う値
     play_corrupt(b, r, {'nekoLife': '"abc"', 'nekoCards': '123', 'nekoTitles': '{}', 'nekoCats': '5', 'nekoRank': '{"y":1}', 'nekoEndings': 'true'}, '形が違う値')
-    # セーブの中身が欠けている（v と level はあるが pk が空）
     g = harness.Game(b, storage={'nekoSave': json.dumps({'v': 1, 'level': 5, 'pk': {}}), 'nekoLife': json.dumps({'plays': 1}), 'nekoBestYen': '100'})
     r.check(not g.errors, '欠けたセーブ：開いてエラーなし ' + str(g.errors[:3]))
     if text(g, '#resBtn') is not None:

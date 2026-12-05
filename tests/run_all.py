@@ -1,4 +1,3 @@
-# すべてのテストを実行する：python tests/run_all.py [名前の一部 ...]
 import sys, os, importlib, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import harness

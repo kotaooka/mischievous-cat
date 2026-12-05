@@ -88,7 +88,7 @@ tests/                   自動テスト（下の「テスト」）
 
 ここにない文字（ニックネームなど）は、端末の日本語の字体（ヒラギノ、BIZ UDPゴシック、游ゴシック、メイリオ、Noto Sans JP など）で表示されます。`system-ui` は端末の設定によって中国語の字形になることがあるので、代わりの字体の一覧に入れていません。
 
-`index.html` の文章に新しい漢字を足したら、`tools/subset-font.py` の先頭に書いた手順で字体を作り直してください。作り直さないと、その文字だけ端末の字体で表示されます。
+`index.html` の文章に新しい漢字を足したら、development.md の「ツールの使い方」の `tools/subset-font.py` の手順で字体を作り直してください。作り直さないと、その文字だけ端末の字体で表示されます。
 
 ## 言語（日本語・英語）
 
@@ -182,3 +182,19 @@ HTML に直接書いた文字（下のボタン、読み上げ用のラベル、
 - 吊り照明（`lamp`）：振り子（`updLamp`）。ネコは `cat.hang` の間、照明の先にくっつく
 - 傾く棚（`shelfTilt`）：`updShelf`。描くときは `shelfDy` で棚の上のものとネコをずらす
 - お守り（`charm`）：拾うと `run.charm`。見つかったとき `revive` で続きから
+
+## ツールの使い方
+
+### `tools/subset-font.py`
+
+- 画面の字体（M PLUS Rounded 1c）を、このゲームで使う文字だけに絞って fonts/ に書き出す
+- 使い方（index.html の文章を変えて、新しい漢字が増えたときに実行する）：
+
+```
+1. pip install fonttools brotli
+2. npm pack @fontsource/m-plus-rounded-1c を実行し、できた .tgz を展開する（package/files/ ができる）
+3. python tools/subset-font.py <package/files のパス>
+```
+
+- 入れる文字：ASCII、全角の記号・英数字、ひらがな、カタカナ、index.html に出てくる文字
+- ここにない文字（ニックネームなど）は、端末の日本語の字体で表示される

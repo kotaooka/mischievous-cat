@@ -1,10 +1,3 @@
-# 画面の字体（M PLUS Rounded 1c）を、このゲームで使う文字だけに絞って fonts/ に書き出す
-# 使い方（index.html の文章を変えて、新しい漢字が増えたときに実行する）：
-#   1. pip install fonttools brotli
-#   2. npm pack @fontsource/m-plus-rounded-1c を実行し、できた .tgz を展開する（package/files/ ができる）
-#   3. python tools/subset-font.py <package/files のパス>
-# 入れる文字：ASCII、全角の記号・英数字、ひらがな、カタカナ、index.html に出てくる文字
-# ここにない文字（ニックネームなど）は、端末の日本語の字体で表示される
 import os, subprocess, sys
 
 here = os.path.dirname(os.path.abspath(__file__))

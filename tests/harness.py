@@ -1,14 +1,11 @@
-# テストの共通処理：テスト用のコピーを作って（window.__T でゲームの中の変数に触れるようにする）、手もとのサーバーで開く
-# 使い方：python tests/run_all.py（Playwright for Python が必要：pip install playwright → python -m playwright install chromium）
 import os, shutil, threading, functools, http.server, socketserver, json
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SITE = os.environ.get('NEKO_SITE') or os.path.join(ROOT, 'tests', '.site')   # 並べて実行するときは NEKO_SITE で別の場所に
+SITE = os.environ.get('NEKO_SITE') or os.path.join(ROOT, 'tests', '.site')
 _server = None
 
 
 def build():
-    # 本物のファイルは書きかえない。tests/.site にコピーして、index.html の最後に __T を足す
     if os.path.isdir(SITE):
         shutil.rmtree(SITE)
     os.makedirs(SITE)
@@ -21,7 +18,6 @@ def build():
     s = open(p, encoding='utf-8').read()
     i = s.rfind('})();')
     open(p, 'w', encoding='utf-8').write(s[:i] + 'window.__T = s => eval(s);\n' + s[i:])
-    # サービスワーカーは使わない（古い版がキャッシュから出ないように）
     open(os.path.join(SITE, 'sw.js'), 'w', encoding='utf-8').write('// テストでは使わない\n')
 
 
@@ -45,7 +41,6 @@ class Game:
     def __init__(self, browser, lang='ja', storage=None, mobile=True, tut_done=True):
         self.ctx = browser.new_context(viewport={'width': 390, 'height': 720}, device_scale_factor=1,
                                        locale='ja-JP' if lang == 'ja' else 'en-US', has_touch=mobile, is_mobile=mobile)
-        # 外への通信（Firestore など）は全部止める。送る中身はテストの中で受け取る
         self.sent = []
 
         def route(r):
@@ -83,7 +78,6 @@ class Game:
         self.page.wait_for_timeout(int(sec * 1000))
 
     def step(self, sec, dt=1 / 60):
-        # 時間を進める（requestAnimationFrame を待たずに update を回す）
         return self.T(f'(() => {{ let t = 0; while (t < {sec}) {{ update({dt}); t += {dt}; }} return state; }})()')
 
     def storage(self):

@@ -1,19 +1,7 @@
-# 英語モード（lang 'en'）：画面に日本語が出ていないか、文字がはみ出していないかを確かめる
-# - 1〜28 面のプレイ画面（面の始まり・仕掛けの札・遊んでいる途中・クリア・見つかった・日の終わり）をキャンバスに描く
-# - 重ねる画面：タイトル（初回・ふだん）、ネコとおしゃれ、いたずら図鑑の全ページ、ランキングの3つのタブ、通算記録の全ページ、設定、ポーズ、
-#   結果画面（見つかった：この面から／朝から／名前の登録／ランクイン／送れなかった）、エンディング（いつもの夜・ほんとうのおしまい）と結果、スタッフロール
-# - DOM：#ov と画面全体の見えている文字に、ひらがな・カタカナ・漢字・全角の記号がないこと（意図した「#こっそりネコ」とロゴの副題は除く）
-# - DOM：390px 幅で、ボタン・ラベル・段落がパネルからはみ出していないこと（scrollWidth と、パネルの左右の端）
-# - キャンバス：fillText / strokeText をのぞいて、日本語の文字列・キャンバスより幅の広い文字列がないこと
-# - シェアの文章（shareText）に、ハッシュタグ以外の日本語がないこと
-# - 静的：index.html の lt()/tx() の英語側に日本語が入っていないこと
 import re, json
 import harness
 
 JP = re.compile(r'[、-〿぀-ヿ㐀-䶿一-鿿！-｠￠-￦]')
-# 意図して日本語を出している所（コードを読んで決めた）：
-#   ハッシュタグ「#こっそりネコ」（shareText の tag）
-#   英語版のロゴの副題「こっそりネコ」（applyLang の .logo small、タイトルの p.sub）と document.title
 ALLOW_TEXT = {'#こっそりネコ', 'こっそりネコ'}
 
 HOOK = r"""
@@ -41,7 +29,6 @@ HOOK = r"""
 })();
 """
 
-# 見えている文字と、はみ出しを調べる（#ov か、画面全体）
 SCAN = r"""
 (root => {
   const vis = el => { if (!el || !el.getClientRects().length) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity !== 0; };
@@ -69,7 +56,7 @@ SCAN = r"""
 """
 
 
-SYM = re.compile(r'[？！]+')   # 全角の「？」「！」だけの印（飼い主の頭の上の ？、まだのカードの ？？？）。言語によらず同じ印として使っている
+SYM = re.compile(r'[？！]+')
 SYM_SEEN = set()
 
 
@@ -80,9 +67,9 @@ def jp_leaks(texts):
         for a in sorted(ALLOW_TEXT, key=len, reverse=True):
             rest = rest.replace(a, '')
         if where.endswith('button#sLg.btn.w'):
-            continue   # 設定の言語切りかえボタンは、切りかえ先の言語の名前（「日本語」）を出す。意図どおり
+            continue
         if JP.search(rest) and not JP.search(SYM.sub('', rest)):
-            SYM_SEEN.add(t)   # 全角の ？ だけ：報告だけ（失敗にしない）
+            SYM_SEEN.add(t)
             continue
         if JP.search(rest):
             out.append((t, where))
@@ -90,7 +77,6 @@ def jp_leaks(texts):
 
 
 def static_scan(src):
-    # lt('ja', 'en') / tx('ja', 'en') の英語側（単純な文字列リテラルだけ）
     out = []
     lit = r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)"""
     pat = re.compile(r'\b(lt|tx)\(\s*' + lit + r'\s*,\s*' + lit + r'\s*\)')
@@ -110,9 +96,7 @@ def run(b):
     info = []
     src = open(harness.os.path.join(harness.ROOT, 'index.html'), encoding='utf-8').read()
 
-    # ---------- 静的：lt/tx の英語側 ----------
     for ln, en in static_scan(src):
-        # ロゴ・タイトルの副題（英語版でこっそりネコを出す）は意図どおり
         if en.strip() in ('Mischievous <span>Cat</span><small>こっそりネコ</small>', 'Mischievous Cat - こっそりネコ', '#MischievousCat #こっそりネコ', '日本語'):
             continue
         r.check(False, f'静的 index.html:{ln} lt/tx の英語側に日本語：{en!r}')
@@ -189,7 +173,6 @@ window.__adv = function (maxT, every) {
         r.check(g.T('lang') == 'en', '英語モードで開く')
         return g
 
-    # ---------- 1. 初回のタイトル・ふだんのタイトル・各画面（まっさら・何も解いていない）----------
     g = game()
     g.T("window.__where = 'title-first'; showTitle()"); g.wait(0.3); scan(g, '初回のタイトル'); scan(g, '画面全体（タイトル）', 'body')
     g.T("showSettings(showTitle)"); scan(g, '設定')
@@ -205,7 +188,6 @@ window.__adv = function (maxT, every) {
     r.check(not g.errors, 'まっさら：エラー ' + str(g.errors[:3]))
     g.close()
 
-    # ---------- 2. 1〜28 面のプレイ画面（キャンバス）。全部の面を順に遊んで、エンディング・スタッフロールも ----------
     unlock = {'nekoCats': json.dumps(['kuro', 'cha', 'saba', 'maine', 'mike', 'siam']), 'nekoEnded': '1', 'nekoTrueEnd': '1', 'nekoShared': '1', 'nekoShades': '1'}
     g = game(unlock)
     g.page.route('**/*:runQuery*', lambda rt: rt.fulfill(status=200, content_type='application/json', body=json.dumps([
@@ -217,12 +199,11 @@ window.__adv = function (maxT, every) {
     for L in range(1, 29):
         r.check(g.T('level') == L, f'面 {L} に来ている（{g.T("level")}）')
         g.T(f"window.__where = 'L{L}'")
-        g.T(f"__draws(0.2, 1, 'L{L} 始まり')")                  # 面の名前
-        g.T(f"__draws(3.0, 6, 'L{L} 仕掛けの札')")             # 札・飼い主のせりふ
+        g.T(f"__draws(0.2, 1, 'L{L} 始まり')")
+        g.T(f"__draws(3.0, 6, 'L{L} 仕掛けの札')")
         g.T(f"(() => {{ const m = items.filter(o => !o.extra); if (m.length) {{ items.splice(items.indexOf(m[0]), 1); breakItem(m[0], PL.floor); }} if (tasks[0] && !tasks[0].done) taskHit(tasks[0].id, tasks[0].need); }})()")
         g.T(f"__draws(0.6, 3, 'L{L} 落とした')")
         if L in (2, 6, 13, 21):
-            # 見つかる演出（お守りで復活）も描く
             g.T("run.charm = 1; caught(false)"); g.T(f"__draws(4.0, 6, 'L{L} 見つかった→お守り')")
             g.T("state = 'play'")
         g.T('__clr()')
@@ -244,16 +225,13 @@ window.__adv = function (maxT, every) {
             scan(g, '結果画面（7日間完走）'); g.wait(0.5); canvas_check(g)
             share = g.T('shareText()')
             r.check(not jp_leaks([(share, '')]), f'シェアの文章（7日間の結果）に日本語：{share!r}')
-    # スタッフロールの日記：英語は単語の切れ目で折る（4.51.6）。単語の途中で切れていないか
     for et in ['normal', 'true']:
         lines = g.T(f"(() => {{ const e = run.endType; run.endType = '{et}'; const L = creditLines(); run.endType = e; return L; }})()")
         ds = [x[1] for x in lines if x[0] == 'd']
-        # 日記の元の文で「前の行の最後の語 + 空白 + 次の行の最初の語」が続いていれば、単語の切れ目で折っている
         full = ' '.join(g.T(f"(() => {{ const e = run.endType; run.endType = '{et}'; const n = '{et}' === 'true' ? TRUE_DAY : END_DAY; const o = []; for (let d = 1; d <= n; d++) o.push(String(diaryOf(d))); run.endType = e; return o; }})()"))
         cuts = [f'{a!r}|{b2!r}' for a, b2 in zip(ds, ds[1:]) if not re.match(r'^\d+: ', b2) and re.search(r'[A-Za-z]$', a) and re.match(r'^[A-Za-z]', b2)
                 and (a.split()[-1] + ' ' + b2.split()[0]) not in full]
         r.check(not cuts, f'スタッフロール（{et}）の日記が英単語の途中で折り返される：{cuts[:4]}')
-    # 記録の画面（遊んだあと：ランキング・図鑑・通算）
     g.T("state = 'title'")
     for t in ['world', 'daily', 'local']:
         g.T(f"showRank('{t}')"); g.wait(0.5); scan(g, f'ランキング {t}（記録あり）')
@@ -273,7 +251,6 @@ window.__adv = function (maxT, every) {
     r.check(not g.errors, '1〜28 面：エラー ' + str(g.errors[:3]))
     g.close()
 
-    # ---------- 3. 見つかったときの結果画面いろいろ・ポーズ・セーブありのタイトル ----------
     g = game(unlock)
     g.T("(() => { newRun(); state = 'play'; ov.hidden = true; })()")
     g.T('__clr()'); g.T('__adv(20)')
@@ -291,7 +268,6 @@ window.__adv = function (maxT, every) {
                      ({'world': {'err': True, 'code': '403'}, 'today': {'err': True, 'code': '403'}}, '送れなかった')]:
         g.T(f"(() => {{ run.res = {json.dumps(res)}; const box = ov.querySelector('.online'); if (box) box.outerHTML = onlineBox(); }})()")
         scan(g, f'結果画面（{lab}）')
-    # 2 日目で見つかる → 朝からつづける
     g.page.click('#bRetry'); g.wait(0.2)
     for _ in range(4):
         g.T('__clr()'); g.T('__adv(30)')
@@ -306,7 +282,6 @@ window.__adv = function (maxT, every) {
     r.check(not g.errors, '結果画面：エラー ' + str(g.errors[:3]))
     g.close()
 
-    # ---------- 4. いろいろなエンディング（確認用の再生）のキャンバス ----------
     g = game(unlock)
     n = g.T('PREVIEW_ORDER.length')
     for i in range(n):
@@ -318,7 +293,6 @@ window.__adv = function (maxT, every) {
     r.check(not g.errors, 'エンディング：エラー ' + str(g.errors[:3]))
     g.close()
 
-    # ---------- 5. パソコン（キー操作の案内つき）のタイトル・ポーズ ----------
     g = game(unlock, mobile=False)
     g.T('showTitle()'); g.wait(0.3); scan(g, 'タイトル（PC）'); scan(g, '画面全体（PC タイトル）', 'body')
     g.T("(() => { newRun(); state = 'play'; ov.hidden = true; })()"); g.T("__draws(1, 3, 'PC プレイ')"); scan(g, '画面全体（PC プレイ）', 'body')
