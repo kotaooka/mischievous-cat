@@ -1,9 +1,28 @@
-# 🐈 Mischievous Cat (こっそりネコ)
+<div align="center">
 
-[日本語](README.md) | **English**
+<img src="icons/icon-512.png" width="112" alt="">
 
-**Knock everything off the shelves while your owner isn't looking.**
-Cups, vases, smartphones. You're just an adorable cat. …Probably.
+<h1>🐈 Mischievous Cat (こっそりネコ)</h1>
+
+<p><b>Knock everything off the shelves while your owner isn't looking.</b><br>
+Cups, vases, smartphones. You're just an adorable cat. …Probably.</p>
+
+<p>
+<a href="https://kotaooka.github.io/mischievous-cat/"><b>▶ Play now</b></a> ·
+<a href="README.md"><b>日本語</b></a>
+</p>
+
+<p>
+<img src="https://img.shields.io/badge/play-in%20browser-ff8a3d?style=flat" alt="play in browser">
+<img src="https://img.shields.io/badge/PWA-offline-ff8a3d?style=flat" alt="PWA offline">
+<a href="LICENSE"><img src="https://img.shields.io/github/license/kotaooka/mischievous-cat?style=flat&color=ff8a3d" alt="License"></a>
+</p>
+
+<p>
+<img src="og.png" width="800" alt="Mischievous Cat">
+</p>
+
+</div>
 
 ## ▶ [Play now](https://kotaooka.github.io/mischievous-cat/)
 
