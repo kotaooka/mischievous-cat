@@ -1,13 +1,28 @@
-# 🐈 こっそりネコ（Mischievous Cat）
+<div align="center">
 
-**日本語** | [English](README.en.md)
+<img src="icons/icon-512.png" width="112" alt="">
 
-**飼い主の目を盗んで、家じゅうのものを落とせ。**
-コップも、花瓶も、スマホも。あなたはただの「かわいいネコ」です。……たぶん。
+<h1>🐈 こっそりネコ（Mischievous Cat）</h1>
 
-### ▶ [いますぐ遊ぶ](https://kotaooka.github.io/mischievous-cat/)
+<p><b>飼い主の目を盗んで、家じゅうのものを落とせ。</b><br>
+コップも、花瓶も、スマホも。あなたはただの「かわいいネコ」です。……たぶん。</p>
 
-![こっそりネコ](og.png)
+<p>
+<a href="https://kotaooka.github.io/mischievous-cat/"><b>▶ いますぐ遊ぶ</b></a> ·
+<a href="README.en.md"><b>English</b></a>
+</p>
+
+<p>
+<img src="https://img.shields.io/badge/play-in%20browser-ff8a3d?style=flat" alt="play in browser">
+<img src="https://img.shields.io/badge/PWA-offline-ff8a3d?style=flat" alt="PWA offline">
+<a href="LICENSE"><img src="https://img.shields.io/github/license/kotaooka/mischievous-cat?style=flat&color=ff8a3d" alt="License"></a>
+</p>
+
+<p>
+<img src="og.png" width="800" alt="こっそりネコ">
+</p>
+
+</div>
 
 - ブラウザで開くだけ。インストール・登録は要りません（スマホでも PC でも）
 - ホーム画面に追加すると、アプリのように起動できます。一度開けばオフラインでも遊べます。新しい版が出ると、タイトル画面に「タップで更新」が出ます
